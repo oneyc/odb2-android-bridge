@@ -1,0 +1,26 @@
+package com.oneyc.obdbridge.di
+
+import com.oneyc.obdbridge.obd.ObdDataSource
+import com.oneyc.obdbridge.settings.AppSettings
+import com.oneyc.obdbridge.upload.TelemetryUploader
+
+/**
+ * Dependency injection — simple manual DI for now.
+ * Replace with Hilt/Koin later if the graph grows.
+ */
+object Injection {
+    lateinit var settings: AppSettings
+        private set
+
+    lateinit var obdDataSource: ObdDataSource
+        private set
+
+    lateinit var uploader: TelemetryUploader
+        private set
+
+    fun init(settings: AppSettings, obdDataSource: ObdDataSource, uploader: TelemetryUploader) {
+        this.settings = settings
+        this.obdDataSource = obdDataSource
+        this.uploader = uploader
+    }
+}

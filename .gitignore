@@ -1,0 +1,34 @@
+# Android
+*.apk
+*.aab
+*.apks
+
+# Gradle
+.gradle/
+build/
+!src/main/java/com/oneyc/obdbridge/build.gradle.kts
+!.gradle/
+**/build/
+
+# Kotlin
+*.class
+
+# Local config
+local.properties
+*.keystore
+*.jks
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Generated
+generated/
+*.google-services.json
