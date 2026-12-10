@@ -1,0 +1,151 @@
+# Handoff — OBD Android Bridge (`odb2-android-bridge`)
+
+> Portable status summary for continuing this project in another chat window.
+> Last updated: 2026-12-10. Branch: `main` (clean, all pushed).
+
+## 1. What this project is
+
+Android app that reads live OBD‑II PIDs from a **vLinker MC+** dongle over **Bluetooth Classic (SPP)** and streams telemetry to a self-hosted **TorqueDash-Next** dashboard (Express + TimescaleDB + React). No Torque Pro app required.
+
+- **First milestone:** real RPM from vLinker MC+ → TorqueDash-Next → visible on dashboard.
+- **Full spec:** [`PLAN_ANDROID_BRIDGE.md`](./PLAN_ANDROID_BRIDGE.md) (authoritative — read it first).
+- **Repo:** https://github.com/oneyc/odb2-android-bridge.git
+- **Local path:** `/Users/wan-yc/Documents/odb2-android-bridge`
+
+### Fixed decisions
+- Language: **Kotlin** (Greenfield Android; plan interfaces are Kotlin).
+- Package / namespace / appId: `com.oneyc.obdbridge`.
+- `minSdk 24`, `target/compileSdk 34`, Gradle 8.7, AGP 8.3.0, Kotlin 1.9.23, JDK 17.
+- Backend upload for MVP: `GET /api/upload` with `Authorization: Bearer <token>` (POST batch is v2, deferred).
+- Single-frame integrity: UUID `frameId`, UUID stable `sessionId`, UTC timestamps, GPS nullable.
+- GPS rejection: older than 30 s; accuracy threshold default **50 m** (needs one consistent rule — see issues).
+- Polling default 2 Hz; GPS 1 Hz independent.
+- OBD lib: use Bluetooth Classic SPP directly; `obd-java` deferred (JitPack repo already configured).
+
+## 2. Git history
+
+| Commit | Summary |
+|--------|---------|
+| `cb4b97c` | Initial project plan (`PLAN_ANDROID_BRIDGE.md`) |
+| `0f70f73` | Scaffold Android/Kotlin project structure |
+| `d8fc232` | Add GitHub Actions CI workflow |
+| `2b5f6d9` | Add `TelemetryEngine` + unit tests |
+| `1c8a3f3` | Make project buildable + fix compile errors (build/deps/logic/tests) |
+| `1714f8d` | Initialize `TelemetryEngine.latestFrame` |
+| `28089db` | Resolve Kotlin compile errors found in CI |
+
+## 3. Current state — CI is green ✅
+
+GitHub Actions (`Kotlin compilation`, `Unit tests`, `Android lint`, `Debug APK build`) passes on `main`.
+Latest green run: https://github.com/oneyc/odb2-android-bridge/actions/runs/48509957043
+
+**Important:** green CI only means it compiles, lint passes, and unit tests pass. The app is a **skeleton** — there is no real Bluetooth, GPS, or HTTP implementation yet, so nothing runs end-to-end.
+
+## 4. What exists
+
+```
+app/src/main/java/com/oneyc/obdbridge/
+├── core/Clock.kt                 # Clock, SystemClock, FakeClock (shared, injectable)
+├── obd/ObdDataSource.kt          # interface + Pid enum + PidReading + Frame
+├── obd/FakeObdDataSource.kt      # fake (random RPM/speed)
+├── telemetry/TelemetryFrame.kt   # canonical frame model
+├── telemetry/TelemetryEngine.kt  # fuse OBD + GPS -> TelemetryFrame
+├── trip/TripState.kt             # sealed TripState + TripEvent(Type)
+├── trip/TripManager.kt           # session lifecycle, 60s debounce, 30s min trip
+├── gps/LocationProvider.kt       # interface + LocationReading
+├── gps/FakeLocationProvider.kt   # fake GPS
+├── upload/TelemetryUploader.kt   # interface + UploadResult + BatchUploadResult
+├── upload/UploadManager.kt       # retry + exponential backoff
+├── upload/FrameDao.kt            # interface only (NO Room impl yet)
+├── upload/FakeTelemetryUploader.kt
+├── settings/AppSettings.kt       # EncryptedSharedPreferences (backend URL, token, eml, polling, GPS threshold)
+├── settings/SettingsActivity.kt  # load/save form (launcher activity)
+├── recording/RecordingService.kt # foreground service stub (notification only)
+└── di/Injection.kt               # manual DI holder (never initialized)
+app/src/test/java/com/oneyc/obdbridge/unit/
+├── TelemetryEngineTest.kt
+├── TripManagerTest.kt
+└── UploadManagerTest.kt
+.github/workflows/ci.yml          # compile, unit tests, lint, assembleDebug
+gradle/ + gradlew + gradlew.bat   # Gradle wrapper 8.7
+```
+
+**Implemented:** interfaces, fakes, `TelemetryEngine`, `TripManager`, `UploadManager` retry, settings storage/UI, foreground-service stub, CI.
+**Not implemented:** real `ObdClient` (Bluetooth/ELM327), real Android `LocationProvider`, `HttpTelemetryUploader` (OkHttp declared but unused), Room `@Entity/@Dao/@Database` + `UploadQueue`, `Application` composition root, real service wiring, permissions flow, Start/Stop UI.
+
+## 5. Fixes already applied (from two review passes)
+
+Build/infra:
+- Added Gradle wrapper 8.7 + `gradle.properties`; applied `kotlin-kapt`.
+- Removed manifest `package=` (AGP 8 uses `namespace`); fixed permissions (legacy BT ≤API 30, `POST_NOTIFICATIONS`), added cleartext for LAN backend, vector launcher icon.
+- Added appcompat/material/constraintlayout/okhttp; removed nonexistent `androidx.bluetooth` and unresolved `obd-java` (JitPack kept configured).
+- CI: removed the empty `--tests "*Integration*"` step, added `gradle/actions/setup-gradle`, `if-no-files-found: ignore`; cleaned `.gitignore`.
+
+Compile errors (real, from CI logs):
+- `TelemetryEngine.latestFrame` missing initializer.
+- `FakeObdDataSource`: `coerceAtLeast(0)` → `0.0`; assignment-expression bodies → block bodies.
+- `AppSettings`: `MasterKeys.AES256_GCM_SCHEME` → `AES256_GCM_SPEC`.
+
+Logic:
+- `TelemetryEngine`: injectable `Clock`, correct `Map<String,Any>` `valuesJson`, `startSession(id)`, GPS threshold injectable (50 m default), `throttleLast` fusion.
+- `TripManager`: fixed mutable-property smart-casts (`when (val current = state)`), injectable clock, `Debouncing.startedAtUtcMs`, latch `MIN_TRIP_MET`, `TRIP_ENDED` on expiry.
+- `UploadManager`: retry actually works now (failures are `UploadResult.Failure` values, so `retryWhen` was wrong).
+- `AppSettings`/`SettingsActivity`: added `eml` and wired load/save.
+
+## 6. Known issues / technical debt
+
+### P0 — blocks a real runtime / first milestone
+1. **No functional path:** only fakes exist; `Injection` never initialized (no `Application`); `RecordingService` never started; no Start/Stop UI.
+2. **`RecordingService` would crash on API 34:** `startForeground` with `connectedDevice|location` needs runtime `BLUETOOTH_CONNECT` + location permission (never requested); `POST_NOTIFICATIONS` not requested.
+3. **`AppSettings` startup risk:** `EncryptedSharedPreferences.create`/`MasterKeys` can throw on keystore invalidation; unhandled in launcher `SettingsActivity`; `getInstance()` uses `!!`.
+4. **Room not configured:** no `@Database/@Entity/@Dao`; `TelemetryFrame` has `UUID` + `Map<String,Any>` needing type converters.
+
+### P1 — correctness / plan deviations
+- `throttleLast` ≠ "one fused frame per cycle" (window misalignment/partial frames/lag); move to one batch/sample per cycle at the source with PID priority scheduling.
+- **Split session ownership:** `TripManager` and `TelemetryEngine` each generate a UUID; engine never adopts the trip id → backend grouping fragments.
+- `TripManager`: doesn't start a trip on telemetry (plan says it should); no manual start/stop; doesn't gate short trips; not persisted (breaks `START_STICKY`); not thread-safe; wall-clock durations.
+- `UploadManager`: any `IOException` treated as retryable (even 401); batch bypasses retry; no jitter/cap; thrown-error path untested.
+- Stale readings never expire (last RPM repeats forever after adapter timeout).
+- GPS rule inconsistency: plan §6 (`>100 m`) vs §14 (`<50 m` default); code accepts `<= 50`; future GPS timestamps bypass staleness; settings threshold never passed to engine.
+- Settings are inert (nothing consumes them).
+- `stopPolling()` doesn't cancel `startPolling()`.
+- `FakeLocationProvider.startUpdates()` never updates `lastKnownLocation`.
+- CI no longer has an integration-test step; no release build in CI.
+
+### P2 / cleanup
+- Unused deps: constraintlayout, lifecycle-runtime-ktx, coroutines, Room/kapt, Robolectric, kotlinx-coroutines-test, mockwebserver, uiautomator.
+- `security-crypto:1.1.0-alpha06` old; `MasterKeys` deprecated.
+- Fakes ship in release APK (in `src/main`); move to `src/debug`/`src/test`.
+- Orphan `res/xml/data_extraction_rules.xml`; global `usesCleartextTraffic`; vector used as launcher icon instead of mipmap; README drift.
+
+### Test-quality gaps
+- `assertNotNull(frameId/sessionId)` tautological (non-null types).
+- Polling test uses `blockingFirst()` with no timeout (can hang CI) and would pass without `throttleLast`.
+- Missing: frameId uniqueness, session stability, cache clear on `startSession`, exact GPS boundaries, future timestamps, thrown-4xx retry, `maxRetries=0`, PID parsing, MockWebServer contract tests.
+
+## 7. Recommended next steps
+
+| Order | Step | Hardware? |
+|-------|------|-----------|
+| 0 | **Verify backend:** TorqueDash-Next running, user registered (`eml`), `UPLOAD_API_TOKEN` set, manual `curl GET /api/upload` → `200 OK` | No |
+| 1 | `HttpTelemetryUploader` (OkHttp) + MockWebServer contract tests (200/401/429/500; Bearer header; query encoding) | No |
+| 2 | Cheap P1 fixes before wiring: single session owner (`TripManager` → `engine.startSession`), per-PID freshness, `stopPolling` cancellation | No |
+| 3 | `ObdClient` (Bluetooth SPP + ELM327 `ATZ/ATE0/ATL0/ATS0/ATSP0`, `010C/010D/0105/0111`, parse `41 0C A B` = `((A*256)+B)/4`), one batch per cycle | **Yes** |
+| 4 | `Application` composition root + real `RecordingService` + permissions + Start/Stop → **first live RPM on dashboard** | Yes |
+| 5 | Room `UploadQueue` (entity + converters + unique `frameId`), offline buffering, flush on reconnect, process-death recovery | No (later) |
+
+## 8. Open question to resolve first
+Is the TorqueDash-Next backend already deployed with a registered `eml` and `UPLOAD_API_TOKEN`, and has a manual `curl` upload returned `200 OK`?
+- **Yes** → start at step 1 (uploader + contract tests).
+- **No** → step 0 (backend + curl verification) is the real next action.
+
+## 9. Useful commands
+
+```bash
+./gradlew compileDebugKotlin     # compile
+./gradlew testDebugUnitTest      # unit tests
+./gradlew lintDebug              # lint
+./gradlew assembleDebug          # debug APK
+```
+
+CI runs all of the above on push/PR to `main`. Physical Bluetooth + vehicle tests are manual (plan Level 4/5).
