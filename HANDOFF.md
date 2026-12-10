@@ -67,6 +67,7 @@ app/src/test/java/com/oneyc/obdbridge/unit/
 ├── TelemetryEngineTest.kt
 ├── TripManagerTest.kt
 ├── HttpTelemetryUploaderTest.kt  # MockWebServer contract tests (200/401/429/500)
+├── PipelineIntegrationTest.kt    # fake OBD+GPS -> engine -> uploader -> MockWebServer
 └── UploadManagerTest.kt
 .github/workflows/ci.yml          # compile, unit tests, lint, assembleDebug
 gradle/ + gradlew + gradlew.bat   # Gradle wrapper 8.7
@@ -128,7 +129,7 @@ Logic:
 
 ## 7. Recommended next steps
 
-> Steps 1–2 are implemented (`HttpTelemetryUploader` + contract tests; single session owner, PID freshness, cancellable polling). Remaining work starts at step 0 or 3.
+> Steps 1–2 are implemented, and `PipelineIntegrationTest` covers the fake-OBD→engine→HTTP path. Remaining work starts at step 0 or 3.
 
 | Order | Step | Hardware? |
 |-------|------|-----------|
