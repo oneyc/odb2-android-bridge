@@ -1,7 +1,7 @@
 # Handoff — OBD Android Bridge (`odb2-android-bridge`)
 
 > Portable status summary for continuing this project in another chat window.
-> Last updated: 2026-12-10. Branch: `main` (clean, all pushed).
+> Last updated: 2026-12-10. Branch: `main`.
 
 ## 1. What this project is
 
@@ -55,6 +55,7 @@ app/src/main/java/com/oneyc/obdbridge/
 ├── gps/LocationProvider.kt       # interface + LocationReading
 ├── gps/FakeLocationProvider.kt   # fake GPS
 ├── upload/TelemetryUploader.kt   # interface + UploadResult + BatchUploadResult
+├── upload/HttpTelemetryUploader.kt # OkHttp GET /api/upload (MVP) + status mapping
 ├── upload/UploadManager.kt       # retry + exponential backoff
 ├── upload/FrameDao.kt            # interface only (NO Room impl yet)
 ├── upload/FakeTelemetryUploader.kt
@@ -65,13 +66,14 @@ app/src/main/java/com/oneyc/obdbridge/
 app/src/test/java/com/oneyc/obdbridge/unit/
 ├── TelemetryEngineTest.kt
 ├── TripManagerTest.kt
+├── HttpTelemetryUploaderTest.kt  # MockWebServer contract tests (200/401/429/500)
 └── UploadManagerTest.kt
 .github/workflows/ci.yml          # compile, unit tests, lint, assembleDebug
 gradle/ + gradlew + gradlew.bat   # Gradle wrapper 8.7
 ```
 
-**Implemented:** interfaces, fakes, `TelemetryEngine`, `TripManager`, `UploadManager` retry, settings storage/UI, foreground-service stub, CI.
-**Not implemented:** real `ObdClient` (Bluetooth/ELM327), real Android `LocationProvider`, `HttpTelemetryUploader` (OkHttp declared but unused), Room `@Entity/@Dao/@Database` + `UploadQueue`, `Application` composition root, real service wiring, permissions flow, Start/Stop UI.
+**Implemented:** interfaces, fakes, `TelemetryEngine`, `TripManager`, `UploadManager` retry, `HttpTelemetryUploader` (GET MVP), settings storage/UI, foreground-service stub, CI.
+**Not implemented:** real `ObdClient` (Bluetooth/ELM327), real Android `LocationProvider`, Room `@Entity/@Dao/@Database` + `UploadQueue`, `Application` composition root, real service wiring, permissions flow, Start/Stop UI.
 
 ## 5. Fixes already applied (from two review passes)
 
@@ -104,7 +106,9 @@ Logic:
 - `throttleLast` ≠ "one fused frame per cycle" (window misalignment/partial frames/lag); move to one batch/sample per cycle at the source with PID priority scheduling.
 - **Split session ownership:** `TripManager` and `TelemetryEngine` each generate a UUID; engine never adopts the trip id → backend grouping fragments.
 - `TripManager`: doesn't start a trip on telemetry (plan says it should); no manual start/stop; doesn't gate short trips; not persisted (breaks `START_STICKY`); not thread-safe; wall-clock durations.
-- `UploadManager`: any `IOException` treated as retryable (even 401); batch bypasses retry; no jitter/cap; thrown-error path untested.
+- `UploadManager`: any *thrown* `IOException` is retried (typed results from `HttpTelemetryUploader` are not thrown, so an HTTP 401 is correctly not retried — covered by tests); `isRetryable` still falls back to substring matching on messages; batch bypasses manager retry; no jitter/cap; thrown-error path untested.
+- **Plan/backend mismatch (verified against `torque-dash-next-master`):** backend dedups on `("sessionId", timestamp)` with `ON CONFLICT DO NOTHING`; it ignores `frameId` (lands in the `values` JSONB). Plan §6 assumes a unique `frameId`. Stable frame timestamps make retries idempotent, but two frames in the same millisecond in one session would collapse.
+- Backend returns `403` for an unknown `eml` (not `401`); both are non-retryable in the uploader, so this is handled.
 - Stale readings never expire (last RPM repeats forever after adapter timeout).
 - GPS rule inconsistency: plan §6 (`>100 m`) vs §14 (`<50 m` default); code accepts `<= 50`; future GPS timestamps bypass staleness; settings threshold never passed to engine.
 - Settings are inert (nothing consumes them).
@@ -121,9 +125,11 @@ Logic:
 ### Test-quality gaps
 - `assertNotNull(frameId/sessionId)` tautological (non-null types).
 - Polling test uses `blockingFirst()` with no timeout (can hang CI) and would pass without `throttleLast`.
-- Missing: frameId uniqueness, session stability, cache clear on `startSession`, exact GPS boundaries, future timestamps, thrown-4xx retry, `maxRetries=0`, PID parsing, MockWebServer contract tests.
+- Missing: frameId uniqueness, session stability, cache clear on `startSession`, exact GPS boundaries, future timestamps, thrown-4xx retry, `maxRetries=0`, PID parsing.
 
 ## 7. Recommended next steps
+
+> Step 1 is implemented (`HttpTelemetryUploader` + MockWebServer contract tests); remaining work starts at step 0 or 2.
 
 | Order | Step | Hardware? |
 |-------|------|-----------|
