@@ -50,7 +50,7 @@ Car OBD-II port → vLinker MC+ (Bluetooth Classic SPP) → Android device → T
 ## Testing
 
 ```bash
-./gradlew testDebugUnitUnitTest        # Unit tests
+./gradlew testDebugUnitTest        # Unit tests
 ./gradlew testDebugUnitTest --tests "*Integration*"  # Integration tests
 ./gradlew lintDebug                    # Android lint
 ./gradlew assembleDebug                # Debug APK

@@ -12,9 +12,12 @@ class FakeTelemetryUploader : TelemetryUploader {
     var shouldFail: Boolean = false
     var failWithRetryable: Boolean = true
     var uploadDelayMs: Long = 100
+    var uploadAttempts: Int = 0
+        private set
     val uploadedFrames: MutableList<TelemetryFrame> = mutableListOf()
 
     override fun uploadFrame(frame: TelemetryFrame): Single<UploadResult> = Single.fromCallable {
+        uploadAttempts++
         Thread.sleep(uploadDelayMs)
         if (shouldFail) {
             val throwable = if (failWithRetryable) {

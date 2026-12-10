@@ -40,6 +40,10 @@ class AppSettings private constructor(private val prefs: SharedPreferences) {
     val uploadToken: String
         get() = prefs.getString("upload_token", "") ?: ""
 
+    /** Account email sent as the `eml` query param on every upload (plan §5.1). */
+    val eml: String
+        get() = prefs.getString("eml", "") ?: ""
+
     val pollingIntervalMs: Long
         get() = prefs.getLong("polling_interval_ms", 500) // default 2 Hz
 
@@ -48,6 +52,7 @@ class AppSettings private constructor(private val prefs: SharedPreferences) {
 
     fun setBackendUrl(value: String) = prefs.edit().putString("backend_url", value).apply()
     fun setUploadToken(value: String) = prefs.edit().putString("upload_token", value).apply()
+    fun setEml(value: String) = prefs.edit().putString("eml", value).apply()
     fun setPollingIntervalMs(value: Long) = prefs.edit().putLong("polling_interval_ms", value).apply()
     fun setGpsAccuracyThresholdM(value: Float) = prefs.edit().putFloat("gps_accuracy_threshold_m", value).apply()
 }

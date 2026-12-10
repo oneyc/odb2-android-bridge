@@ -1,76 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="16dp">
+    android:fillViewport="true">
 
-    <ScrollView
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
 
-        <androidx.constraintlayout.widget.ConstraintLayout
+        <TextView
+            android:id="@+id/title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_title"
+            android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+
+        <EditText
+            android:id="@+id/backendUrl"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:hint="Backend URL (e.g. http://192.168.1.50:3000)"
+            android:inputType="textUri" />
 
-            <TextView
-                android:id="@+id/title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_title"
-                android:textAppearance="?attr/textAppearanceHeadlineSmall"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintStart_toStartOf="parent" />
+        <EditText
+            android:id="@+id/eml"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Account email (eml)"
+            android:inputType="textEmailAddress" />
 
-            <EditText
-                android:id="@+id/backendUrl"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Backend URL (e.g. http://192.168.1.50:3000)"
-                android:inputType="textUri"
-                app:layout_constraintTop_toBottomOf="@id/title"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintEnd_toEndOf="parent" />
+        <EditText
+            android:id="@+id/uploadToken"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Upload API Token"
+            android:inputType="textVisiblePassword" />
 
-            <EditText
-                android:id="@+id/uploadToken"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Upload API Token"
-                android:inputType="textVisiblePassword"
-                app:layout_constraintTop_toBottomOf="@id/backendUrl"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintEnd_toEndOf="parent" />
+        <EditText
+            android:id="@+id/pollingIntervalMs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Polling interval ms (default 500)"
+            android:inputType="number" />
 
-            <EditText
-                android:id="@+id/pollingIntervalMs"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Polling interval ms (default 500)"
-                android:inputType="number"
-                app:layout_constraintTop_toBottomOf="@id/uploadToken"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintEnd_toEndOf="parent" />
+        <EditText
+            android:id="@+id/gpsAccuracyThresholdM"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="GPS accuracy threshold m (default 50)"
+            android:inputType="numberDecimal" />
 
-            <EditText
-                android:id="@+id/gpsAccuracyThresholdM"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="GPS accuracy threshold m (default 50)"
-                android:inputType="numberDecimal"
-                app:layout_constraintTop_toBottomOf="@id/pollingIntervalMs"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintEnd_toEndOf="parent" />
+        <Button
+            android:id="@+id/saveButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Save" />
 
-            <Button
-                android:id="@+id/saveButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Save"
-                app:layout_constraintTop_toBottomOf="@id/gpsAccuracyThresholdM"
-                app:layout_constraintStart_toStartOf="parent" />
-
-        </androidx.constraintlayout.widget.ConstraintLayout>
-    </ScrollView>
-</androidx.constraintlayout.widget.ConstraintLayout>
+    </LinearLayout>
+</ScrollView>

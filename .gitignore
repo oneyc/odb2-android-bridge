@@ -6,8 +6,6 @@
 # Gradle
 .gradle/
 build/
-!src/main/java/com/oneyc/obdbridge/build.gradle.kts
-!.gradle/
 **/build/
 
 # Kotlin

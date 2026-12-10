@@ -2,7 +2,6 @@ package com.oneyc.obdbridge.settings
 
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
-import com.oneyc.obdbridge.R
 import com.oneyc.obdbridge.databinding.ActivitySettingsBinding
 
 class SettingsActivity : AppCompatActivity() {
@@ -16,8 +15,31 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         settings = AppSettings.init(this)
+        loadSettings()
 
-        // TODO: Wire up EditText fields for backendUrl, uploadToken, pollingIntervalMs, gpsAccuracyThreshold
-        // TODO: Save on text change / button click
+        binding.saveButton.setOnClickListener { saveSettings() }
+    }
+
+    private fun loadSettings() {
+        binding.backendUrl.setText(settings.backendUrl)
+        binding.eml.setText(settings.eml)
+        binding.uploadToken.setText(settings.uploadToken)
+        binding.pollingIntervalMs.setText(settings.pollingIntervalMs.toString())
+        binding.gpsAccuracyThresholdM.setText(settings.gpsAccuracyThresholdM.toString())
+    }
+
+    private fun saveSettings() {
+        settings.setBackendUrl(binding.backendUrl.text.toString().trim())
+        settings.setEml(binding.eml.text.toString().trim())
+        settings.setUploadToken(binding.uploadToken.text.toString().trim())
+
+        binding.pollingIntervalMs.text?.toString()?.toLongOrNull()?.let {
+            if (it > 0) settings.setPollingIntervalMs(it)
+        }
+        binding.gpsAccuracyThresholdM.text?.toString()?.toFloatOrNull()?.let {
+            if (it > 0f) settings.setGpsAccuracyThresholdM(it)
+        }
+
+        finish()
     }
 }

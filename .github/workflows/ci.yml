@@ -20,7 +20,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          cache: gradle
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -30,9 +32,6 @@ jobs:
 
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
-
-      - name: Integration tests
-        run: ./gradlew testDebugUnitTest --tests "*Integration*"
 
       - name: Android lint
         run: ./gradlew lintDebug
@@ -46,6 +45,7 @@ jobs:
         with:
           name: lint-report
           path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
 
       - name: Upload test results
         if: always()
@@ -53,3 +53,4 @@ jobs:
         with:
           name: test-results
           path: app/build/test-results/
+          if-no-files-found: ignore

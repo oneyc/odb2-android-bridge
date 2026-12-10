@@ -8,7 +8,11 @@ import java.util.UUID
 sealed class TripState {
     object Idle : TripState()
     data class Active(val sessionId: UUID, val startedAtUtcMs: Long) : TripState()
-    data class Debouncing(val sessionId: UUID, val disconnectAtUtcMs: Long) : TripState()
+    data class Debouncing(
+        val sessionId: UUID,
+        val startedAtUtcMs: Long,
+        val disconnectAtUtcMs: Long
+    ) : TripState()
 }
 
 data class TripEvent(
@@ -22,5 +26,6 @@ enum class TripEventType {
     TELEMETRY_RECEIVED,
     DISCONNECTED,
     RECONNECTED,
-    MIN_TRIP_MET
+    MIN_TRIP_MET,
+    TRIP_ENDED
 }
