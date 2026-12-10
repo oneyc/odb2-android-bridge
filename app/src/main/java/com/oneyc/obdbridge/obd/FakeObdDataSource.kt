@@ -37,13 +37,18 @@ class FakeObdDataSource : ObdDataSource {
             val rpmReading = baseRpm + (Math.random() * 300 - 150)
             val speedReading = baseSpeed + (Math.random() * 40 - 20)
             Flowable.just(
-                Frame(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), Pid.RPM, rpmReading.coerceAtLeast(0), "410C ${rpmReading.toInt()}"),
-                Frame(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), Pid.SPEED, speedReading.coerceAtLeast(0), "410D ${speedReading.toInt()}")
+                Frame(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), Pid.RPM, rpmReading.coerceAtLeast(0.0), "410C ${rpmReading.toInt()}"),
+                Frame(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), Pid.SPEED, speedReading.coerceAtLeast(0.0), "410D ${speedReading.toInt()}")
             )
         }
 
     override fun stopPolling(): Completable = Completable.complete()
 
-    fun setRpm(value: Double) = baseRpm = value
-    fun setSpeed(value: Double) = baseSpeed = value
+    fun setRpm(value: Double) {
+        baseRpm = value
+    }
+
+    fun setSpeed(value: Double) {
+        baseSpeed = value
+    }
 }

@@ -20,7 +20,7 @@ class AppSettings private constructor(private val prefs: SharedPreferences) {
         }
 
         private fun create(context: Context): AppSettings {
-            val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SCHEME)
+            val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
             val prefs = EncryptedSharedPreferences.create(
                 "obdbridge_settings",
                 masterKeyAlias,
