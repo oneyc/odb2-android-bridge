@@ -35,7 +35,7 @@ class TelemetryEngine(
     private val latestReadings = ConcurrentHashMap<Pid, PidReading>()
 
     @Volatile
-    var latestFrame: TelemetryFrame?
+    var latestFrame: TelemetryFrame? = null
         private set
 
     @Volatile
