@@ -5,4 +5,23 @@
     <string name="pref_upload_token">Upload API Token</string>
     <string name="pref_polling_interval">Polling interval (ms)</string>
     <string name="pref_gps_accuracy_threshold">GPS accuracy threshold (m)</string>
+
+    <string name="settings_open_mock_drive">Open mock drive (no hardware)</string>
+
+    <string name="mock_title">Mock drive</string>
+    <string name="mock_status_idle">Idle — press Start to stream simulated data</string>
+    <string name="mock_status_running">Recording (mock). Session %1$s</string>
+    <string name="mock_status_stopped">Stopped</string>
+    <string name="mock_status_error">Error: %1$s</string>
+    <string name="mock_session">Session</string>
+    <string name="mock_rpm">RPM</string>
+    <string name="mock_speed">Speed (kph)</string>
+    <string name="mock_coolant">Coolant (°C)</string>
+    <string name="mock_throttle">Throttle (%)</string>
+    <string name="mock_gps">GPS</string>
+    <string name="mock_frames">Frames emitted</string>
+    <string name="mock_none">—</string>
+    <string name="mock_no_fix">no fix</string>
+    <string name="mock_start">Start</string>
+    <string name="mock_stop">Stop</string>
 </resources>

@@ -5,6 +5,7 @@ import io.reactivex.rxjava3.core.Flowable
 import io.reactivex.rxjava3.core.Single
 import io.reactivex.rxjava3.schedulers.Schedulers
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * FakeObdDataSource — Simulates vehicle readings without hardware.
@@ -17,6 +18,7 @@ class FakeObdDataSource(
     private var connected = false
     private var baseRpm = 800.0
     private var baseSpeed = 0.0
+    private val cycles = AtomicInteger(0)
 
     override fun connect(): Completable = Completable.fromAction { connected = true }
 
@@ -36,12 +38,21 @@ class FakeObdDataSource(
 
     override fun startPolling(intervalMs: Long): Flowable<Frame> = Flowable.interval(intervalMs, TimeUnit.MILLISECONDS)
         .flatMap {
+            val now = clock.nowUtcMs()
             val rpmReading = baseRpm + (Math.random() * 300 - 150)
             val speedReading = baseSpeed + (Math.random() * 40 - 20)
-            Flowable.just(
-                Frame(java.util.UUID.randomUUID().toString(), clock.nowUtcMs(), Pid.RPM, rpmReading.coerceAtLeast(0.0), "410C ${rpmReading.toInt()}"),
-                Frame(java.util.UUID.randomUUID().toString(), clock.nowUtcMs(), Pid.SPEED, speedReading.coerceAtLeast(0.0), "410D ${speedReading.toInt()}")
+            val frames = mutableListOf(
+                Frame(java.util.UUID.randomUUID().toString(), now, Pid.RPM, rpmReading.coerceAtLeast(0.0), "410C ${rpmReading.toInt()}"),
+                Frame(java.util.UUID.randomUUID().toString(), now, Pid.SPEED, speedReading.coerceAtLeast(0.0), "410D ${speedReading.toInt()}")
             )
+            // Coolant/throttle are slow PIDs in the plan (every 5–10 cycles).
+            if (cycles.incrementAndGet() % SLOW_PID_EVERY == 0) {
+                val coolant = 85.0 + (Math.random() * 10 - 5)
+                val throttle = 20.0 + (Math.random() * 60 - 30)
+                frames += Frame(java.util.UUID.randomUUID().toString(), now, Pid.COOLANT_TEMP, coolant, "4105 ${coolant.toInt()}")
+                frames += Frame(java.util.UUID.randomUUID().toString(), now, Pid.THROTTLE_POS, throttle.coerceAtLeast(0.0), "4111 ${throttle.toInt()}")
+            }
+            Flowable.fromIterable(frames)
         }
 
     override fun stopPolling(): Completable = Completable.complete()
@@ -52,5 +63,9 @@ class FakeObdDataSource(
 
     fun setSpeed(value: Double) {
         baseSpeed = value
+    }
+
+    private companion object {
+        const val SLOW_PID_EVERY = 5
     }
 }

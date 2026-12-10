@@ -18,6 +18,10 @@ object Injection {
     lateinit var uploader: TelemetryUploader
         private set
 
+    /** False when [init] failed (e.g. keystore error); callers can fall back to defaults. */
+    val isInitialized: Boolean
+        get() = ::obdDataSource.isInitialized
+
     fun init(settings: AppSettings, obdDataSource: ObdDataSource, uploader: TelemetryUploader) {
         this.settings = settings
         this.obdDataSource = obdDataSource

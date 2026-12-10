@@ -45,6 +45,7 @@ Latest green run: https://github.com/oneyc/odb2-android-bridge/actions/runs/4850
 
 ```
 app/src/main/java/com/oneyc/obdbridge/
+├── ObdBridgeApp.kt               # Application composition root (wires fakes today)
 ├── core/Clock.kt                 # Clock, SystemClock, FakeClock (shared, injectable)
 ├── obd/ObdDataSource.kt          # interface + Pid enum + PidReading + Frame
 ├── obd/FakeObdDataSource.kt      # fake (random RPM/speed)
@@ -60,21 +61,23 @@ app/src/main/java/com/oneyc/obdbridge/
 ├── upload/FrameDao.kt            # interface only (NO Room impl yet)
 ├── upload/FakeTelemetryUploader.kt
 ├── settings/AppSettings.kt       # EncryptedSharedPreferences (backend URL, token, eml, polling, GPS threshold)
-├── settings/SettingsActivity.kt  # load/save form (launcher activity)
+├── settings/SettingsActivity.kt  # load/save form (launcher activity) + mock-drive entry
+├── mockdrive/MockDriveActivity.kt # debug harness: fake OBD+GPS, live frame readout
 ├── recording/RecordingService.kt # foreground service stub (notification only)
-└── di/Injection.kt               # manual DI holder (never initialized)
+└── di/Injection.kt               # manual DI holder (initialized by ObdBridgeApp)
 app/src/test/java/com/oneyc/obdbridge/unit/
 ├── TelemetryEngineTest.kt
 ├── TripManagerTest.kt
 ├── HttpTelemetryUploaderTest.kt  # MockWebServer contract tests (200/401/429/500)
 ├── PipelineIntegrationTest.kt    # fake OBD+GPS -> engine -> uploader -> MockWebServer
+├── MockDriveActivityTest.kt      # Robolectric smoke test for Start/Stop harness
 └── UploadManagerTest.kt
 .github/workflows/ci.yml          # compile, unit tests, lint, assembleDebug
 gradle/ + gradlew + gradlew.bat   # Gradle wrapper 8.7
 ```
 
-**Implemented:** interfaces, fakes, `TelemetryEngine`, `TripManager`, `UploadManager` retry, `HttpTelemetryUploader` (GET MVP), single session owner (trip callbacks), per-PID freshness, cancellable polling, settings storage/UI, foreground-service stub, CI.
-**Not implemented:** real `ObdClient` (Bluetooth/ELM327), real Android `LocationProvider`, Room `@Entity/@Dao/@Database` + `UploadQueue`, `Application` composition root (engine/trip callbacks not wired yet), real service wiring, permissions flow, Start/Stop UI.
+**Implemented:** interfaces, fakes, `TelemetryEngine`, `TripManager`, `UploadManager` retry, `HttpTelemetryUploader` (GET MVP), single session owner (trip callbacks), per-PID freshness, cancellable polling, settings storage/UI, `Application` composition root, on-device mock-drive harness (fake OBD + GPS), foreground-service stub, CI.
+**Not implemented:** real `ObdClient` (Bluetooth/ELM327), real Android `LocationProvider`, Room `@Entity/@Dao/@Database` + `UploadQueue`, real (hardware) service wiring, permissions flow, real Start/Stop recording UI.
 
 ## 5. Fixes already applied (from two review passes)
 
@@ -98,7 +101,7 @@ Logic:
 ## 6. Known issues / technical debt
 
 ### P0 — blocks a real runtime / first milestone
-1. **No functional path:** only fakes exist; `Injection` never initialized (no `Application`); `RecordingService` never started; no Start/Stop UI.
+1. **No real-device path yet:** `Application` now initializes `Injection`, but with fakes; the mock-drive screen runs, yet there is no real `ObdClient`/`LocationProvider`, `RecordingService` is never started, and there is no real recording Start/Stop UI.
 2. **`RecordingService` would crash on API 34:** `startForeground` with `connectedDevice|location` needs runtime `BLUETOOTH_CONNECT` + location permission (never requested); `POST_NOTIFICATIONS` not requested.
 3. **`AppSettings` startup risk:** `EncryptedSharedPreferences.create`/`MasterKeys` can throw on keystore invalidation; unhandled in launcher `SettingsActivity`; `getInstance()` uses `!!`.
 4. **Room not configured:** no `@Database/@Entity/@Dao`; `TelemetryFrame` has `UUID` + `Map<String,Any>` needing type converters.
@@ -120,7 +123,7 @@ Logic:
 ### P2 / cleanup
 - Unused deps: constraintlayout, lifecycle-runtime-ktx, coroutines, Room/kapt, Robolectric, kotlinx-coroutines-test, mockwebserver, uiautomator.
 - `security-crypto:1.1.0-alpha06` old; `MasterKeys` deprecated.
-- Fakes ship in release APK (in `src/main`); move to `src/debug`/`src/test`.
+- Fakes ship in release APK (in `src/main`) and `ObdBridgeApp` wires them unconditionally; move fakes to `src/debug` and gate on `BuildConfig.DEBUG` before any release build.
 - Orphan `res/xml/data_extraction_rules.xml`; global `usesCleartextTraffic`; vector used as launcher icon instead of mipmap; README drift.
 
 ### Test-quality gaps

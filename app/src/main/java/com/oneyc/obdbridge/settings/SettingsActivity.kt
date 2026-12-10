@@ -3,6 +3,7 @@ package com.oneyc.obdbridge.settings
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import com.oneyc.obdbridge.databinding.ActivitySettingsBinding
+import com.oneyc.obdbridge.mockdrive.MockDriveActivity
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -18,6 +19,9 @@ class SettingsActivity : AppCompatActivity() {
         loadSettings()
 
         binding.saveButton.setOnClickListener { saveSettings() }
+        binding.openMockDriveButton.setOnClickListener {
+            startActivity(android.content.Intent(this, MockDriveActivity::class.java))
+        }
     }
 
     private fun loadSettings() {
