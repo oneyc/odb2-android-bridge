@@ -5,10 +5,10 @@ import com.oneyc.obdbridge.trip.TripEventType
 import com.oneyc.obdbridge.trip.TripManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class TripManagerTest {
 
@@ -21,7 +21,7 @@ class TripManagerTest {
         val tm = newManager()
         val event = tm.onConnected()
         assertEquals(TripEventType.CONNECTED, event.type)
-        assertNotNull(event.sessionId)
+        assertEquals(tm.sessionId, event.sessionId)
         assertTrue(tm.isActive)
     }
 
@@ -81,5 +81,116 @@ class TripManagerTest {
         assertEquals(TripEventType.TRIP_ENDED, ended.type)
         assertEquals(sessionId, ended.sessionId)
         assertNull(tm.sessionId)
+    }
+
+    @Test
+    fun `connected reports the new session to the session owner`() {
+        val started = mutableListOf<UUID>()
+        val tm = TripManager(clock = FakeClock(start), onSessionStarted = { started += it })
+
+        val event = tm.onConnected()
+
+        assertEquals(listOf(event.sessionId), started)
+        assertEquals(1, started.size)
+    }
+
+    @Test
+    fun `telemetry while idle starts a trip and reports the session`() {
+        val started = mutableListOf<UUID>()
+        val tm = TripManager(clock = FakeClock(start), onSessionStarted = { started += it })
+
+        val event = tm.onTelemetryReceived()
+
+        assertTrue(tm.isActive)
+        assertEquals(event.sessionId, tm.sessionId)
+        assertEquals(listOf(event.sessionId), started)
+    }
+
+    @Test
+    fun `reconnect does not report a second session start`() {
+        val started = mutableListOf<UUID>()
+        val tm = TripManager(clock = FakeClock(start), onSessionStarted = { started += it })
+
+        tm.onConnected()
+        tm.onDisconnected()
+        tm.onReconnected()
+
+        assertEquals(1, started.size)
+    }
+
+    @Test
+    fun `trip end reports the ended session exactly once`() {
+        val ended = mutableListOf<UUID>()
+        val clock = FakeClock(start)
+        val tm = TripManager(clock = clock, onSessionEnded = { ended += it })
+        tm.onConnected()
+        val session = tm.sessionId
+        tm.onDisconnected()
+
+        clock.advance(60_000)
+        tm.checkDebounceExpired()
+        tm.checkDebounceExpired() // second call after Idle must be a no-op
+
+        assertEquals(listOf(session), ended)
+    }
+
+    @Test
+    fun `no session end before the debounce window expires`() {
+        val ended = mutableListOf<UUID>()
+        val clock = FakeClock(start)
+        val tm = TripManager(clock = clock, onSessionEnded = { ended += it })
+        tm.onConnected()
+        tm.onDisconnected()
+
+        clock.advance(59_000)
+        assertNull(tm.checkDebounceExpired())
+        assertTrue(ended.isEmpty())
+    }
+
+    @Test
+    fun `telemetry during debounce resumes the same session`() {
+        val clock = FakeClock(start)
+        val tm = TripManager(clock = clock)
+        tm.onConnected()
+        val session = tm.sessionId
+        tm.onDisconnected()
+
+        clock.advance(10_000)
+        val event = tm.onTelemetryReceived()
+
+        assertEquals(TripEventType.TELEMETRY_RECEIVED, event.type)
+        assertTrue(tm.isActive)
+        assertEquals(session, tm.sessionId)
+
+        // Live data cleared the debounce, so the trip must not end afterwards.
+        clock.advance(60_000)
+        assertNull(tm.checkDebounceExpired())
+        assertEquals(session, tm.sessionId)
+    }
+
+    @Test
+    fun `reconnect while idle starts a session`() {
+        val started = mutableListOf<UUID>()
+        val tm = TripManager(clock = FakeClock(start), onSessionStarted = { started += it })
+
+        val event = tm.onReconnected()
+
+        assertEquals(TripEventType.RECONNECTED, event.type)
+        assertTrue(tm.isActive)
+        assertEquals(tm.sessionId, event.sessionId)
+        assertEquals(1, started.size)
+    }
+
+    @Test
+    fun `active reconnect is a no-op and keeps the session`() {
+        val started = mutableListOf<UUID>()
+        val tm = TripManager(clock = FakeClock(start), onSessionStarted = { started += it })
+        tm.onConnected()
+        val session = tm.sessionId
+
+        tm.onReconnected()
+
+        assertEquals(session, tm.sessionId)
+        assertEquals(1, started.size)
     }
 }

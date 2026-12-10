@@ -72,8 +72,8 @@ app/src/test/java/com/oneyc/obdbridge/unit/
 gradle/ + gradlew + gradlew.bat   # Gradle wrapper 8.7
 ```
 
-**Implemented:** interfaces, fakes, `TelemetryEngine`, `TripManager`, `UploadManager` retry, `HttpTelemetryUploader` (GET MVP), settings storage/UI, foreground-service stub, CI.
-**Not implemented:** real `ObdClient` (Bluetooth/ELM327), real Android `LocationProvider`, Room `@Entity/@Dao/@Database` + `UploadQueue`, `Application` composition root, real service wiring, permissions flow, Start/Stop UI.
+**Implemented:** interfaces, fakes, `TelemetryEngine`, `TripManager`, `UploadManager` retry, `HttpTelemetryUploader` (GET MVP), single session owner (trip callbacks), per-PID freshness, cancellable polling, settings storage/UI, foreground-service stub, CI.
+**Not implemented:** real `ObdClient` (Bluetooth/ELM327), real Android `LocationProvider`, Room `@Entity/@Dao/@Database` + `UploadQueue`, `Application` composition root (engine/trip callbacks not wired yet), real service wiring, permissions flow, Start/Stop UI.
 
 ## 5. Fixes already applied (from two review passes)
 
@@ -104,15 +104,15 @@ Logic:
 
 ### P1 — correctness / plan deviations
 - `throttleLast` ≠ "one fused frame per cycle" (window misalignment/partial frames/lag); move to one batch/sample per cycle at the source with PID priority scheduling.
-- **Split session ownership:** `TripManager` and `TelemetryEngine` each generate a UUID; engine never adopts the trip id → backend grouping fragments.
-- `TripManager`: doesn't start a trip on telemetry (plan says it should); no manual start/stop; doesn't gate short trips; not persisted (breaks `START_STICKY`); not thread-safe; wall-clock durations.
+- `TripManager`/`TelemetryEngine` share one session id via `onSessionStarted`/`onSessionEnded` callbacks (the step-4 composition root must wire them, or the engine stays sessionless). `TripManager` starts a trip on first telemetry/reconnect now, but has no manual start/stop, doesn't gate short trips, isn't persisted (breaks `START_STICKY`), isn't thread-safe, and uses wall-clock durations.
 - `UploadManager`: any *thrown* `IOException` is retried (typed results from `HttpTelemetryUploader` are not thrown, so an HTTP 401 is correctly not retried — covered by tests); `isRetryable` still falls back to substring matching on messages; batch bypasses manager retry; no jitter/cap; thrown-error path untested.
 - **Plan/backend mismatch (verified against `torque-dash-next-master`):** backend dedups on `("sessionId", timestamp)` with `ON CONFLICT DO NOTHING`; it ignores `frameId` (lands in the `values` JSONB). Plan §6 assumes a unique `frameId`. Stable frame timestamps make retries idempotent, but two frames in the same millisecond in one session would collapse.
 - Backend returns `403` for an unknown `eml` (not `401`); both are non-retryable in the uploader, so this is handled.
-- Stale readings never expire (last RPM repeats forever after adapter timeout).
-- GPS rule inconsistency: plan §6 (`>100 m`) vs §14 (`<50 m` default); code accepts `<= 50`; future GPS timestamps bypass staleness; settings threshold never passed to engine.
+- Per-PID freshness defaults (RPM/speed 3 s, coolant/throttle 12 s) are static and assume the plan §4 cadence; derive them from `pollingIntervalMs` when the service is wired. `Frame.timestampMs` must share the engine's `Clock` (fakes are now clock-injectable), or fresh readings look future-dated.
+- GPS rule inconsistency: plan §6 (`>100 m`) vs §14 (`<50 m` default); code accepts `<= 50`; settings threshold never passed to engine.
 - Settings are inert (nothing consumes them).
-- `stopPolling()` doesn't cancel `startPolling()`.
+- `endSession()` does not stop polling; the coordinator must call `stopPolling()` after `TRIP_ENDED` or the adapter/GPS keep running (frames are suppressed, so it is a battery/resource issue).
+- `stopPolling()` cancels the engine-held subscription, then defers the source stop; single-subscriber by design (a second subscriber replaces the first).
 - `FakeLocationProvider.startUpdates()` never updates `lastKnownLocation`.
 - CI no longer has an integration-test step; no release build in CI.
 
@@ -123,13 +123,12 @@ Logic:
 - Orphan `res/xml/data_extraction_rules.xml`; global `usesCleartextTraffic`; vector used as launcher icon instead of mipmap; README drift.
 
 ### Test-quality gaps
-- `assertNotNull(frameId/sessionId)` tautological (non-null types).
-- Polling test uses `blockingFirst()` with no timeout (can hang CI) and would pass without `throttleLast`.
-- Missing: frameId uniqueness, session stability, cache clear on `startSession`, exact GPS boundaries, future timestamps, thrown-4xx retry, `maxRetries=0`, PID parsing.
+- Missing: PID parsing, thrown-4xx retry, `maxRetries=0`, and a controlled-`TestScheduler` test for `throttleLast` cadence.
+- Never combine `throttleLast`/`sample` with `Schedulers.trampoline()` in tests — the sampler spins forever; use `TestScheduler` + `triggerActions()`.
 
 ## 7. Recommended next steps
 
-> Step 1 is implemented (`HttpTelemetryUploader` + MockWebServer contract tests); remaining work starts at step 0 or 2.
+> Steps 1–2 are implemented (`HttpTelemetryUploader` + contract tests; single session owner, PID freshness, cancellable polling). Remaining work starts at step 0 or 3.
 
 | Order | Step | Hardware? |
 |-------|------|-----------|

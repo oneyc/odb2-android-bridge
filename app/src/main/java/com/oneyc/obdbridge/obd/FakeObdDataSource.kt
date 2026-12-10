@@ -10,7 +10,9 @@ import java.util.concurrent.TimeUnit
  * FakeObdDataSource — Simulates vehicle readings without hardware.
  * Used for unit/integration tests and UI development.
  */
-class FakeObdDataSource : ObdDataSource {
+class FakeObdDataSource(
+    private val clock: com.oneyc.obdbridge.core.Clock = com.oneyc.obdbridge.core.SystemClock
+) : ObdDataSource {
 
     private var connected = false
     private var baseRpm = 800.0
@@ -29,7 +31,7 @@ class FakeObdDataSource : ObdDataSource {
             Pid.COOLANT_TEMP -> 85.0 + (Math.random() * 10 - 5)
             Pid.THROTTLE_POS -> 20.0 + (Math.random() * 60 - 30)
         }
-        PidReading(pid, value.coerceAtLeast(0.0), "41${pid.pid.toString(16).uppercase()} ${value.toInt()}", System.currentTimeMillis())
+        PidReading(pid, value.coerceAtLeast(0.0), "41${pid.pid.toString(16).uppercase()} ${value.toInt()}", clock.nowUtcMs())
     }.subscribeOn(Schedulers.io())
 
     override fun startPolling(intervalMs: Long): Flowable<Frame> = Flowable.interval(intervalMs, TimeUnit.MILLISECONDS)
@@ -37,8 +39,8 @@ class FakeObdDataSource : ObdDataSource {
             val rpmReading = baseRpm + (Math.random() * 300 - 150)
             val speedReading = baseSpeed + (Math.random() * 40 - 20)
             Flowable.just(
-                Frame(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), Pid.RPM, rpmReading.coerceAtLeast(0.0), "410C ${rpmReading.toInt()}"),
-                Frame(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(), Pid.SPEED, speedReading.coerceAtLeast(0.0), "410D ${speedReading.toInt()}")
+                Frame(java.util.UUID.randomUUID().toString(), clock.nowUtcMs(), Pid.RPM, rpmReading.coerceAtLeast(0.0), "410C ${rpmReading.toInt()}"),
+                Frame(java.util.UUID.randomUUID().toString(), clock.nowUtcMs(), Pid.SPEED, speedReading.coerceAtLeast(0.0), "410D ${speedReading.toInt()}")
             )
         }
 
