@@ -45,7 +45,8 @@ class MockDriveActivity : AppCompatActivity() {
         binding = ActivityMockDriveBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        val obd = if (Injection.isInitialized) Injection.obdDataSource else FakeObdDataSource()
+        // Always fake here: this screen is a hardware-free harness.
+        val obd = FakeObdDataSource()
         engine = TelemetryEngine(obd, gps)
         trip = TripManager(
             onSessionStarted = { engine.startSession(it) },

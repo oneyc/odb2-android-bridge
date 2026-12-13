@@ -58,6 +58,7 @@ app/src/main/java/com/oneyc/obdbridge/
 ├── trip/TripState.kt             # sealed TripState + TripEvent(Type)
 ├── trip/TripManager.kt           # session lifecycle, 60s debounce, 30s min trip
 ├── gps/LocationProvider.kt       # interface + LocationReading
+├── gps/AndroidLocationProvider.kt # real GPS (LocationManager, permission-aware)
 ├── gps/FakeLocationProvider.kt   # fake GPS
 ├── upload/TelemetryUploader.kt   # interface + UploadResult + BatchUploadResult
 ├── upload/HttpTelemetryUploader.kt # OkHttp GET /api/upload (MVP) + status mapping
@@ -65,12 +66,13 @@ app/src/main/java/com/oneyc/obdbridge/
 ├── upload/FrameDao.kt            # persistence interface
 ├── upload/RoomFrameDao.kt        # Room-backed implementation (entity <-> frame)
 ├── upload/QueueFlusher.kt        # drain offline queue, delete only accepted frames
+├── upload/FrameArchiver.kt       # upload now, or queue on failure
 ├── upload/db/                    # PendingFrameEntity, DAO, database, values JSON bridge
 ├── upload/FakeTelemetryUploader.kt
 ├── settings/AppSettings.kt       # EncryptedSharedPreferences (backend URL, token, eml, polling, GPS threshold)
-├── settings/SettingsActivity.kt  # load/save form (launcher activity) + mock-drive entry
+├── settings/SettingsActivity.kt  # settings + Start/Stop recording + permissions + mock entry
 ├── mockdrive/MockDriveActivity.kt # debug harness: fake OBD+GPS, live frame readout
-├── recording/RecordingService.kt # foreground service stub (notification only)
+├── recording/RecordingService.kt # real foreground service: OBD + GPS + upload/queue
 └── di/Injection.kt               # manual DI holder (initialized by ObdBridgeApp)
 app/src/test/java/com/oneyc/obdbridge/unit/
 ├── TelemetryEngineTest.kt
@@ -81,14 +83,15 @@ app/src/test/java/com/oneyc/obdbridge/unit/
 ├── Elm327ObdClientTest.kt        # init sequence + priority polling with a fake transport
 ├── RoomFrameDaoTest.kt           # Robolectric in-memory Room: dedup, order, retention
 ├── QueueFlusherTest.kt           # drain/retain behaviour with a fake uploader
+├── FrameArchiverTest.kt          # upload-or-queue policy
 ├── MockDriveActivityTest.kt      # Robolectric smoke test for Start/Stop harness
 └── UploadManagerTest.kt
 .github/workflows/ci.yml          # compile, unit tests, lint, assembleDebug
 gradle/ + gradlew + gradlew.bat   # Gradle wrapper 8.7
 ```
 
-**Implemented:** interfaces, fakes, `Elm327Parser` + `Elm327ObdClient` + `BluetoothSppTransport` (init + priority polling; tested with a fake transport), `TelemetryEngine`, `TripManager`, `UploadManager` retry, `HttpTelemetryUploader` (GET MVP), Room offline queue (`PendingFrameEntity`/DAO/`RoomFrameDao`) + `QueueFlusher`, single session owner (trip callbacks), per-PID freshness, cancellable polling, settings storage/UI, `Application` composition root, on-device mock-drive harness with live backend upload, foreground-service stub, CI.
-**Not implemented:** wiring `Elm327ObdClient`/`RoomFrameDao`/`QueueFlusher` into the service and composition root, real Android `LocationProvider`, permissions flow, real Start/Stop recording UI.
+**Implemented:** interfaces, fakes, `Elm327Parser` + `Elm327ObdClient` + `BluetoothSppTransport`, `TelemetryEngine`, `TripManager`, `UploadManager` retry, `HttpTelemetryUploader` (GET MVP), Room offline queue + `QueueFlusher` + `FrameArchiver`, real `AndroidLocationProvider`, `Application` composition root (real adapter when a MAC is set, else fake), real `RecordingService` (OBD + GPS + upload-or-queue + periodic flush), permission flow + Start/Stop in Settings, mock-drive harness, CI.
+**Not implemented:** verified only on the emulator with fakes — real dongle/GPS run pending; trip/queue state not persisted across process death (`START_STICKY` restarts empty); no release build in CI.
 
 ## 5. Fixes already applied (from two review passes)
 
@@ -112,10 +115,10 @@ Logic:
 ## 6. Known issues / technical debt
 
 ### P0 — blocks a real runtime / first milestone
-1. **No real-device path yet:** `Application` now initializes `Injection`, but with fakes; the mock-drive screen runs, yet there is no real `ObdClient`/`LocationProvider`, `RecordingService` is never started, and there is no real recording Start/Stop UI.
-2. **`RecordingService` would crash on API 34:** `startForeground` with `connectedDevice|location` needs runtime `BLUETOOTH_CONNECT` + location permission (never requested); `POST_NOTIFICATIONS` not requested.
+1. **Real hardware not yet exercised:** composition root + `RecordingService` are real, but verified only on the emulator with fakes. Set the OBD MAC in Settings and run against the vLinker to validate `BluetoothSppTransport`.
+2. **Foreground service must be started from the UI:** Android 14 rejects a location-type FGS started from the background (verified: `am start-foreground-service` fails, Settings Start works). Keep the permission-then-start flow.
 3. **`AppSettings` startup risk:** `EncryptedSharedPreferences.create`/`MasterKeys` can throw on keystore invalidation; unhandled in launcher `SettingsActivity`; `getInstance()` uses `!!`.
-4. **Nothing is wired to hardware yet:** `Elm327ObdClient` + Room queue exist and are unit-tested, but `ObdBridgeApp` still injects fakes and `RecordingService` never starts them. `BluetoothSppTransport` itself is untested until the dongle arrives.
+4. **No process-death resume:** `START_STICKY` restarts the service but the trip session is not persisted; queued frames survive in Room, in-flight trip identity does not.
 
 ### P1 — correctness / plan deviations
 - `throttleLast` ≠ "one fused frame per cycle" (window misalignment/partial frames/lag); move to one batch/sample per cycle at the source with PID priority scheduling.
@@ -124,8 +127,8 @@ Logic:
 - **Plan/backend mismatch (verified against `torque-dash-next-master`):** backend dedups on `("sessionId", timestamp)` with `ON CONFLICT DO NOTHING`; it ignores `frameId` (lands in the `values` JSONB). Plan §6 assumes a unique `frameId`. Stable frame timestamps make retries idempotent, but two frames in the same millisecond in one session would collapse.
 - Backend returns `403` for an unknown `eml` (not `401`); both are non-retryable in the uploader, so this is handled.
 - Per-PID freshness defaults (RPM/speed 3 s, coolant/throttle 12 s) are static and assume the plan §4 cadence; derive them from `pollingIntervalMs` when the service is wired. `Frame.timestampMs` must share the engine's `Clock` (fakes are now clock-injectable), or fresh readings look future-dated.
-- GPS rule inconsistency: plan §6 (`>100 m`) vs §14 (`<50 m` default); code accepts `<= 50`; settings threshold never passed to engine.
-- Settings are inert (nothing consumes them).
+- `RecordingService` never calls `TripManager.checkDebounceExpired()`, so a link loss leaves the trip in Debouncing instead of ending after 60 s (service-level trip tick missing).
+- GPS rule inconsistency: plan §6 (`>100 m`) vs §14 (`<50 m` default); code accepts `<= 50`.
 - `endSession()` does not stop polling; the coordinator must call `stopPolling()` after `TRIP_ENDED` or the adapter/GPS keep running (frames are suppressed, so it is a battery/resource issue).
 - `stopPolling()` cancels the engine-held subscription, then defers the source stop; single-subscriber by design (a second subscriber replaces the first).
 - `FakeLocationProvider.startUpdates()` never updates `lastKnownLocation`.
@@ -145,7 +148,7 @@ Logic:
 
 ## 7. Recommended next steps
 
-> Steps 0–3 and 5 are implemented (`HttpTelemetryUploader`, session ownership/freshness, `Elm327ObdClient` + parser, Room queue + flusher). Only step 4 (real wiring) remains before live RPM.
+> Steps 0–5 are implemented. `RecordingService` was verified on the emulator (foreground types, live notification, uploads with an empty offline queue). Remaining work is hardware validation and process-death resume.
 
 | Order | Step | Hardware? |
 |-------|------|-----------|
@@ -153,8 +156,10 @@ Logic:
 | 1 | `HttpTelemetryUploader` (OkHttp) + MockWebServer contract tests | ✅ done |
 | 2 | Single session owner, per-PID freshness, `stopPolling` cancellation | ✅ done |
 | 3 | `Elm327Parser` + `Elm327ObdClient` + `BluetoothSppTransport` (fake-transport tests) | ✅ code done; **verify on dongle** |
-| 4 | `Application` composition root + real `RecordingService` + permissions + Start/Stop → **first live RPM on dashboard** | Yes |
-| 5 | Room queue (`PendingFrameEntity`/DAO/`RoomFrameDao`) + `QueueFlusher` | ✅ code done; wire into service |
+| 4 | `Application` composition root + real `RecordingService` + permissions + Start/Stop | ✅ code done; verified on emulator |
+| 5 | Room queue (`PendingFrameEntity`/DAO/`RoomFrameDao`) + `QueueFlusher` + `FrameArchiver` | ✅ done |
+| 6 | **Hardware validation:** set OBD MAC, pair vLinker, run against vehicle → first live RPM | **Yes** |
+| 7 | Process-death resume: persist trip/session, reattach to queue on `START_STICKY` | No |
 
 ## 8. Open question to resolve first
 Is the TorqueDash-Next backend already deployed with a registered `eml` and `UPLOAD_API_TOKEN`, and has a manual `curl` upload returned `200 OK`?

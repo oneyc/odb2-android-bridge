@@ -7,6 +7,18 @@
     <string name="pref_gps_accuracy_threshold">GPS accuracy threshold (m)</string>
 
     <string name="settings_open_mock_drive">Open mock drive (no hardware)</string>
+    <string name="settings_obd_address_hint">OBD adapter MAC (blank = mock data)</string>
+    <string name="settings_start_recording">Start recording</string>
+    <string name="settings_stop_recording">Stop recording</string>
+    <string name="settings_recording_idle">Not recording</string>
+    <string name="settings_recording_running">Recording…</string>
+    <string name="settings_permissions_denied">Bluetooth and location permissions are required to record</string>
+
+    <string name="recording_channel">OBD Bridge Recording</string>
+    <string name="recording_starting">Starting…</string>
+    <string name="recording_running">Recording OBD trip</string>
+    <string name="recording_rpm">Recording — RPM %1$s</string>
+    <string name="recording_error">Stopped: %1$s</string>
 
     <string name="mock_title">Mock drive</string>
     <string name="mock_status_idle">Idle — press Start to stream simulated data</string>

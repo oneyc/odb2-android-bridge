@@ -53,6 +53,42 @@
             android:hint="GPS accuracy threshold m (default 50)"
             android:inputType="numberDecimal" />
 
+        <EditText
+            android:id="@+id/obdDeviceAddress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/settings_obd_address_hint"
+            android:inputType="text" />
+
+        <TextView
+            android:id="@+id/recordingStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/settings_recording_idle"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/startRecordingButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/settings_start_recording" />
+
+            <Button
+                android:id="@+id/stopRecordingButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:text="@string/settings_stop_recording" />
+        </LinearLayout>
+
         <Button
             android:id="@+id/saveButton"
             android:layout_width="wrap_content"

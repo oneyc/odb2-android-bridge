@@ -2,6 +2,7 @@ package com.oneyc.obdbridge.di
 
 import com.oneyc.obdbridge.obd.ObdDataSource
 import com.oneyc.obdbridge.settings.AppSettings
+import com.oneyc.obdbridge.upload.FrameDao
 import com.oneyc.obdbridge.upload.TelemetryUploader
 
 /**
@@ -18,13 +19,22 @@ object Injection {
     lateinit var uploader: TelemetryUploader
         private set
 
+    lateinit var frameDao: FrameDao
+        private set
+
     /** False when [init] failed (e.g. keystore error); callers can fall back to defaults. */
     val isInitialized: Boolean
         get() = ::obdDataSource.isInitialized
 
-    fun init(settings: AppSettings, obdDataSource: ObdDataSource, uploader: TelemetryUploader) {
+    fun init(
+        settings: AppSettings,
+        obdDataSource: ObdDataSource,
+        uploader: TelemetryUploader,
+        frameDao: FrameDao
+    ) {
         this.settings = settings
         this.obdDataSource = obdDataSource
         this.uploader = uploader
+        this.frameDao = frameDao
     }
 }

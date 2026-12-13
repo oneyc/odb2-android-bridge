@@ -50,9 +50,14 @@ class AppSettings private constructor(private val prefs: SharedPreferences) {
     val gpsAccuracyThresholdM: Float
         get() = prefs.getFloat("gps_accuracy_threshold_m", 50f)
 
+    /** Paired adapter MAC; blank means "use the mock data source". */
+    val obdDeviceAddress: String
+        get() = prefs.getString("obd_device_address", "") ?: ""
+
     fun setBackendUrl(value: String) = prefs.edit().putString("backend_url", value).apply()
     fun setUploadToken(value: String) = prefs.edit().putString("upload_token", value).apply()
     fun setEml(value: String) = prefs.edit().putString("eml", value).apply()
     fun setPollingIntervalMs(value: Long) = prefs.edit().putLong("polling_interval_ms", value).apply()
     fun setGpsAccuracyThresholdM(value: Float) = prefs.edit().putFloat("gps_accuracy_threshold_m", value).apply()
+    fun setObdDeviceAddress(value: String) = prefs.edit().putString("obd_device_address", value).apply()
 }

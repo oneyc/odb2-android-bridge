@@ -1,18 +1,24 @@
 package com.oneyc.obdbridge
 
 import android.app.Application
+import android.bluetooth.BluetoothManager
 import android.util.Log
 import com.oneyc.obdbridge.di.Injection
+import com.oneyc.obdbridge.obd.BluetoothSppTransport
+import com.oneyc.obdbridge.obd.Elm327ObdClient
 import com.oneyc.obdbridge.obd.FakeObdDataSource
+import com.oneyc.obdbridge.obd.ObdDataSource
 import com.oneyc.obdbridge.settings.AppSettings
 import com.oneyc.obdbridge.upload.FakeTelemetryUploader
+import com.oneyc.obdbridge.upload.HttpTelemetryUploader
+import com.oneyc.obdbridge.upload.RoomFrameDao
+import com.oneyc.obdbridge.upload.TelemetryUploader
+import com.oneyc.obdbridge.upload.UploadConfig
+import com.oneyc.obdbridge.upload.db.ObdBridgeDatabase
 
 /**
- * Composition root for the current (fake-backed) build.
- *
- * The real [com.oneyc.obdbridge.obd.ObdDataSource] and
- * [com.oneyc.obdbridge.upload.TelemetryUploader] land in step 3/4; until then the app is
- * wired to fakes so the mock-drive screen can run without hardware or a backend.
+ * Composition root. Picks the real Bluetooth adapter when a device MAC is configured and
+ * falls back to fakes otherwise, so the app runs on the emulator with no hardware.
  */
 class ObdBridgeApp : Application() {
 
@@ -21,14 +27,43 @@ class ObdBridgeApp : Application() {
         runCatching {
             val settings = AppSettings.init(this)
             applyOneTimePrefill(settings)
+
+            val database = ObdBridgeDatabase.build(this)
             Injection.init(
                 settings = settings,
-                obdDataSource = FakeObdDataSource(),
-                uploader = FakeTelemetryUploader()
+                obdDataSource = createObdSource(settings),
+                uploader = createUploader(settings),
+                frameDao = RoomFrameDao(database.pendingFrameDao())
             )
         }.onFailure { error ->
             // EncryptedSharedPreferences can fail on keystore invalidation (known P0).
-            Log.e(TAG, "Injection init failed; mock drive will fall back to defaults", error)
+            Log.e(TAG, "Injection init failed; recording will fall back to defaults", error)
+        }
+    }
+
+    private fun createObdSource(settings: AppSettings): ObdDataSource {
+        val address = settings.obdDeviceAddress.trim()
+        val adapter = (getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        if (address.isBlank() || adapter == null) {
+            return FakeObdDataSource()
+        }
+        return Elm327ObdClient(BluetoothSppTransport(this, adapter, address))
+    }
+
+    private fun createUploader(settings: AppSettings): TelemetryUploader {
+        val configured = settings.backendUrl.isNotBlank() &&
+            settings.uploadToken.isNotBlank() &&
+            settings.eml.isNotBlank()
+        return if (configured) {
+            HttpTelemetryUploader {
+                UploadConfig(
+                    backendUrl = settings.backendUrl,
+                    token = settings.uploadToken,
+                    eml = settings.eml
+                )
+            }
+        } else {
+            FakeTelemetryUploader()
         }
     }
 
