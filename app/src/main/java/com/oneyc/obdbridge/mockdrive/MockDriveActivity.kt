@@ -7,13 +7,19 @@ import com.oneyc.obdbridge.databinding.ActivityMockDriveBinding
 import com.oneyc.obdbridge.di.Injection
 import com.oneyc.obdbridge.gps.FakeLocationProvider
 import com.oneyc.obdbridge.obd.FakeObdDataSource
+import com.oneyc.obdbridge.settings.AppSettings
 import com.oneyc.obdbridge.telemetry.TelemetryEngine
 import com.oneyc.obdbridge.telemetry.TelemetryFrame
 import com.oneyc.obdbridge.trip.TripManager
+import com.oneyc.obdbridge.upload.HttpTelemetryUploader
+import com.oneyc.obdbridge.upload.UploadConfig
+import com.oneyc.obdbridge.upload.UploadManager
+import com.oneyc.obdbridge.upload.UploadResult
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
 import io.reactivex.rxjava3.disposables.Disposable
 import io.reactivex.rxjava3.schedulers.Schedulers
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Debug harness: drives the real TelemetryEngine/TripManager from a simulated OBD dongle
@@ -30,6 +36,10 @@ class MockDriveActivity : AppCompatActivity() {
     private var frameCount = 0
     private var sessionId: String? = null
 
+    private var uploadManager: UploadManager? = null
+    private var uploadConfigured = false
+    private val uploadInFlight = AtomicBoolean(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMockDriveBinding.inflate(layoutInflater)
@@ -45,6 +55,33 @@ class MockDriveActivity : AppCompatActivity() {
         binding.startButton.setOnClickListener { startDrive() }
         binding.stopButton.setOnClickListener { stopDrive(endTrip = true) }
         renderIdle()
+        configureUploader()
+    }
+
+    /** Uploads frames when the backend URL/token/eml are stored; otherwise shows a hint. */
+    private fun configureUploader() {
+        if (!Injection.isInitialized) {
+            binding.uploadValue.text = getString(R.string.mock_upload_not_configured)
+            return
+        }
+        val settings = runCatching { Injection.settings }.getOrNull()
+            ?: AppSettings.init(this)
+        uploadConfigured = settings.backendUrl.isNotBlank() &&
+            settings.eml.isNotBlank() &&
+            settings.uploadToken.isNotBlank()
+        if (uploadConfigured) {
+            val uploader = HttpTelemetryUploader {
+                UploadConfig(
+                    backendUrl = settings.backendUrl,
+                    token = settings.uploadToken,
+                    eml = settings.eml
+                )
+            }
+            uploadManager = UploadManager(uploader, maxRetries = 2, baseBackoffMs = 500)
+            binding.uploadValue.text = getString(R.string.mock_upload_ready)
+        } else {
+            binding.uploadValue.text = getString(R.string.mock_upload_not_configured)
+        }
     }
 
     private fun startDrive() {
@@ -80,6 +117,7 @@ class MockDriveActivity : AppCompatActivity() {
     private fun stopDrive(endTrip: Boolean) {
         polling?.dispose()
         polling = null
+        uploadInFlight.set(false)
         if (endTrip) trip.onDisconnected()
         engine.stopPolling().subscribeOn(Schedulers.io()).subscribe()
         binding.status.text = getString(R.string.mock_status_stopped)
@@ -110,6 +148,38 @@ class MockDriveActivity : AppCompatActivity() {
             getString(R.string.mock_no_fix)
         }
         binding.framesValue.text = frameCount.toString()
+        uploadFrame(frame)
+    }
+
+    private fun uploadFrame(frame: TelemetryFrame) {
+        val manager = uploadManager ?: return
+        // Drop frames while an upload (with retries) is in flight so a slow/offline
+        // backend does not queue up at the 2 Hz poll rate.
+        if (!uploadInFlight.compareAndSet(false, true)) return
+        manager.uploadFrame(frame)
+            .subscribeOn(Schedulers.io())
+            .subscribe(
+                { result ->
+                    uploadInFlight.set(false)
+                    runOnUiThread { renderUpload(result) }
+                },
+                { error ->
+                    uploadInFlight.set(false)
+                    runOnUiThread { renderUpload(UploadResult.Failure(error, retryable = true)) }
+                }
+            )
+    }
+
+    private fun renderUpload(result: UploadResult) {
+        binding.uploadValue.text = when (result) {
+            UploadResult.Success -> getString(R.string.mock_upload_ok)
+            is UploadResult.Failure ->
+                if (result.retryable) {
+                    getString(R.string.mock_upload_failed_retryable)
+                } else {
+                    getString(R.string.mock_upload_failed)
+                }
+        }
     }
 
     private fun format(value: Double?, pattern: String): String =

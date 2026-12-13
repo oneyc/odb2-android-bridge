@@ -1,8 +1,24 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.kapt")
 }
+
+/**
+ * Optional one-time credential prefill for local debug builds.
+ *
+ * Values come from an untracked `prefill.properties` at the repo root (excluded via
+ * `.git/info/exclude`), never from committed files. With no file, the fields are empty.
+ */
+val prefill = Properties().apply {
+    val file = rootProject.file("prefill.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun String.asBuildConfigString(): String =
+    "\"" + replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
 
 android {
     namespace = "com.oneyc.obdbridge"
@@ -16,6 +32,10 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "PREFILL_BACKEND_URL", prefill.getProperty("BACKEND_URL", "").asBuildConfigString())
+        buildConfigField("String", "PREFILL_EML", prefill.getProperty("EML", "").asBuildConfigString())
+        buildConfigField("String", "PREFILL_TOKEN", prefill.getProperty("TOKEN", "").asBuildConfigString())
     }
 
     buildTypes {
@@ -39,6 +59,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 
     testOptions {

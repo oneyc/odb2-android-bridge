@@ -20,6 +20,12 @@
     <string name="mock_throttle">Throttle (%)</string>
     <string name="mock_gps">GPS</string>
     <string name="mock_frames">Frames emitted</string>
+    <string name="mock_upload">Upload</string>
+    <string name="mock_upload_ready">ready (waiting for first frame)</string>
+    <string name="mock_upload_ok">OK</string>
+    <string name="mock_upload_failed_retryable">failed (retryable)</string>
+    <string name="mock_upload_failed">failed</string>
+    <string name="mock_upload_not_configured">not configured (set URL, email, token in Settings)</string>
     <string name="mock_none">—</string>
     <string name="mock_no_fix">no fix</string>
     <string name="mock_start">Start</string>
