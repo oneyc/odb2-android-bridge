@@ -49,6 +49,9 @@ app/src/main/java/com/oneyc/obdbridge/
 ├── core/Clock.kt                 # Clock, SystemClock, FakeClock (shared, injectable)
 ├── obd/ObdDataSource.kt          # interface + Pid enum + PidReading + Frame
 ├── obd/Elm327Parser.kt           # parse `41 0C 1A F8` etc. (mode 01 PIDs)
+├── obd/Elm327Transport.kt        # byte-link abstraction (fakeable)
+├── obd/BluetoothSppTransport.kt  # Bluetooth Classic SPP/RFCOMM transport
+├── obd/Elm327ObdClient.kt        # ObdDataSource over a transport (init + priority polling)
 ├── obd/FakeObdDataSource.kt      # fake (random RPM/speed)
 ├── telemetry/TelemetryFrame.kt   # canonical frame model
 ├── telemetry/TelemetryEngine.kt  # fuse OBD + GPS -> TelemetryFrame
@@ -59,7 +62,10 @@ app/src/main/java/com/oneyc/obdbridge/
 ├── upload/TelemetryUploader.kt   # interface + UploadResult + BatchUploadResult
 ├── upload/HttpTelemetryUploader.kt # OkHttp GET /api/upload (MVP) + status mapping
 ├── upload/UploadManager.kt       # retry + exponential backoff
-├── upload/FrameDao.kt            # interface only (NO Room impl yet)
+├── upload/FrameDao.kt            # persistence interface
+├── upload/RoomFrameDao.kt        # Room-backed implementation (entity <-> frame)
+├── upload/QueueFlusher.kt        # drain offline queue, delete only accepted frames
+├── upload/db/                    # PendingFrameEntity, DAO, database, values JSON bridge
 ├── upload/FakeTelemetryUploader.kt
 ├── settings/AppSettings.kt       # EncryptedSharedPreferences (backend URL, token, eml, polling, GPS threshold)
 ├── settings/SettingsActivity.kt  # load/save form (launcher activity) + mock-drive entry
@@ -72,14 +78,17 @@ app/src/test/java/com/oneyc/obdbridge/unit/
 ├── HttpTelemetryUploaderTest.kt  # MockWebServer contract tests (200/401/429/500)
 ├── PipelineIntegrationTest.kt    # fake OBD+GPS -> engine -> uploader -> MockWebServer
 ├── PidParsingTest.kt             # ELM327 reply parsing (RPM/speed/coolant/throttle)
+├── Elm327ObdClientTest.kt        # init sequence + priority polling with a fake transport
+├── RoomFrameDaoTest.kt           # Robolectric in-memory Room: dedup, order, retention
+├── QueueFlusherTest.kt           # drain/retain behaviour with a fake uploader
 ├── MockDriveActivityTest.kt      # Robolectric smoke test for Start/Stop harness
 └── UploadManagerTest.kt
 .github/workflows/ci.yml          # compile, unit tests, lint, assembleDebug
 gradle/ + gradlew + gradlew.bat   # Gradle wrapper 8.7
 ```
 
-**Implemented:** interfaces, fakes, `Elm327Parser` (mode 01 PIDs), `TelemetryEngine`, `TripManager`, `UploadManager` retry, `HttpTelemetryUploader` (GET MVP), single session owner (trip callbacks), per-PID freshness, cancellable polling, settings storage/UI, `Application` composition root, on-device mock-drive harness with live backend upload, foreground-service stub, CI.
-**Not implemented:** real `ObdClient` Bluetooth SPP transport (parser exists, unused by a client), real Android `LocationProvider`, Room `@Entity/@Dao/@Database` + `UploadQueue`, real (hardware) service wiring, permissions flow, real Start/Stop recording UI.
+**Implemented:** interfaces, fakes, `Elm327Parser` + `Elm327ObdClient` + `BluetoothSppTransport` (init + priority polling; tested with a fake transport), `TelemetryEngine`, `TripManager`, `UploadManager` retry, `HttpTelemetryUploader` (GET MVP), Room offline queue (`PendingFrameEntity`/DAO/`RoomFrameDao`) + `QueueFlusher`, single session owner (trip callbacks), per-PID freshness, cancellable polling, settings storage/UI, `Application` composition root, on-device mock-drive harness with live backend upload, foreground-service stub, CI.
+**Not implemented:** wiring `Elm327ObdClient`/`RoomFrameDao`/`QueueFlusher` into the service and composition root, real Android `LocationProvider`, permissions flow, real Start/Stop recording UI.
 
 ## 5. Fixes already applied (from two review passes)
 
@@ -106,7 +115,7 @@ Logic:
 1. **No real-device path yet:** `Application` now initializes `Injection`, but with fakes; the mock-drive screen runs, yet there is no real `ObdClient`/`LocationProvider`, `RecordingService` is never started, and there is no real recording Start/Stop UI.
 2. **`RecordingService` would crash on API 34:** `startForeground` with `connectedDevice|location` needs runtime `BLUETOOTH_CONNECT` + location permission (never requested); `POST_NOTIFICATIONS` not requested.
 3. **`AppSettings` startup risk:** `EncryptedSharedPreferences.create`/`MasterKeys` can throw on keystore invalidation; unhandled in launcher `SettingsActivity`; `getInstance()` uses `!!`.
-4. **Room not configured:** no `@Database/@Entity/@Dao`; `TelemetryFrame` has `UUID` + `Map<String,Any>` needing type converters.
+4. **Nothing is wired to hardware yet:** `Elm327ObdClient` + Room queue exist and are unit-tested, but `ObdBridgeApp` still injects fakes and `RecordingService` never starts them. `BluetoothSppTransport` itself is untested until the dongle arrives.
 
 ### P1 — correctness / plan deviations
 - `throttleLast` ≠ "one fused frame per cycle" (window misalignment/partial frames/lag); move to one batch/sample per cycle at the source with PID priority scheduling.
@@ -120,10 +129,12 @@ Logic:
 - `endSession()` does not stop polling; the coordinator must call `stopPolling()` after `TRIP_ENDED` or the adapter/GPS keep running (frames are suppressed, so it is a battery/resource issue).
 - `stopPolling()` cancels the engine-held subscription, then defers the source stop; single-subscriber by design (a second subscriber replaces the first).
 - `FakeLocationProvider.startUpdates()` never updates `lastKnownLocation`.
+- `QueueFlusher` uses `runBlocking` around suspend DAO calls inside an Rx `Single`; acceptable for a background flush but a coroutine-native API would be cleaner. It is not yet invoked by the service.
+- `BluetoothSppTransport` reads with `available()` + sleep (no reliable socket timeout); verify against the real adapter, and handle `ATZ` boot delay if the first reply is slow.
 - CI no longer has an integration-test step; no release build in CI.
 
 ### P2 / cleanup
-- Unused deps: constraintlayout, lifecycle-runtime-ktx, coroutines, Room/kapt, Robolectric, kotlinx-coroutines-test, mockwebserver, uiautomator.
+- Unused deps: constraintlayout, lifecycle-runtime-ktx, kotlinx-coroutines-test, uiautomator.
 - `security-crypto:1.1.0-alpha06` old; `MasterKeys` deprecated.
 - Fakes ship in release APK (in `src/main`) and `ObdBridgeApp` wires them unconditionally; move fakes to `src/debug` and gate on `BuildConfig.DEBUG` before any release build.
 - Orphan `res/xml/data_extraction_rules.xml`; global `usesCleartextTraffic`; vector used as launcher icon instead of mipmap; README drift.
@@ -134,16 +145,16 @@ Logic:
 
 ## 7. Recommended next steps
 
-> Steps 1–2 are implemented, and `PipelineIntegrationTest` covers the fake-OBD→engine→HTTP path. Remaining work starts at step 0 or 3.
+> Steps 0–3 and 5 are implemented (`HttpTelemetryUploader`, session ownership/freshness, `Elm327ObdClient` + parser, Room queue + flusher). Only step 4 (real wiring) remains before live RPM.
 
 | Order | Step | Hardware? |
 |-------|------|-----------|
-| 0 | **Verify backend:** TorqueDash-Next running, user registered (`eml`), `UPLOAD_API_TOKEN` set, manual `curl GET /api/upload` → `200 OK` | No |
-| 1 | `HttpTelemetryUploader` (OkHttp) + MockWebServer contract tests (200/401/429/500; Bearer header; query encoding) | No |
-| 2 | Cheap P1 fixes before wiring: single session owner (`TripManager` → `engine.startSession`), per-PID freshness, `stopPolling` cancellation | No |
-| 3 | `ObdClient` Bluetooth SPP transport (ELM327 init + `Elm327Parser` already done; needs `ATZ/ATE0/ATL0/ATS0/ATSP0` and PID polling loop) | **Yes** |
+| 0 | **Verify backend:** ✅ done against `torque.tyroneong.com` (`200 OK`) | No |
+| 1 | `HttpTelemetryUploader` (OkHttp) + MockWebServer contract tests | ✅ done |
+| 2 | Single session owner, per-PID freshness, `stopPolling` cancellation | ✅ done |
+| 3 | `Elm327Parser` + `Elm327ObdClient` + `BluetoothSppTransport` (fake-transport tests) | ✅ code done; **verify on dongle** |
 | 4 | `Application` composition root + real `RecordingService` + permissions + Start/Stop → **first live RPM on dashboard** | Yes |
-| 5 | Room `UploadQueue` (entity + converters + unique `frameId`), offline buffering, flush on reconnect, process-death recovery | No (later) |
+| 5 | Room queue (`PendingFrameEntity`/DAO/`RoomFrameDao`) + `QueueFlusher` | ✅ code done; wire into service |
 
 ## 8. Open question to resolve first
 Is the TorqueDash-Next backend already deployed with a registered `eml` and `UPLOAD_API_TOKEN`, and has a manual `curl` upload returned `200 OK`?
