@@ -48,6 +48,7 @@ app/src/main/java/com/oneyc/obdbridge/
 ├── ObdBridgeApp.kt               # Application composition root (wires fakes today)
 ├── core/Clock.kt                 # Clock, SystemClock, FakeClock (shared, injectable)
 ├── obd/ObdDataSource.kt          # interface + Pid enum + PidReading + Frame
+├── obd/Elm327Parser.kt           # parse `41 0C 1A F8` etc. (mode 01 PIDs)
 ├── obd/FakeObdDataSource.kt      # fake (random RPM/speed)
 ├── telemetry/TelemetryFrame.kt   # canonical frame model
 ├── telemetry/TelemetryEngine.kt  # fuse OBD + GPS -> TelemetryFrame
@@ -70,14 +71,15 @@ app/src/test/java/com/oneyc/obdbridge/unit/
 ├── TripManagerTest.kt
 ├── HttpTelemetryUploaderTest.kt  # MockWebServer contract tests (200/401/429/500)
 ├── PipelineIntegrationTest.kt    # fake OBD+GPS -> engine -> uploader -> MockWebServer
+├── PidParsingTest.kt             # ELM327 reply parsing (RPM/speed/coolant/throttle)
 ├── MockDriveActivityTest.kt      # Robolectric smoke test for Start/Stop harness
 └── UploadManagerTest.kt
 .github/workflows/ci.yml          # compile, unit tests, lint, assembleDebug
 gradle/ + gradlew + gradlew.bat   # Gradle wrapper 8.7
 ```
 
-**Implemented:** interfaces, fakes, `TelemetryEngine`, `TripManager`, `UploadManager` retry, `HttpTelemetryUploader` (GET MVP), single session owner (trip callbacks), per-PID freshness, cancellable polling, settings storage/UI, `Application` composition root, on-device mock-drive harness (fake OBD + GPS), foreground-service stub, CI.
-**Not implemented:** real `ObdClient` (Bluetooth/ELM327), real Android `LocationProvider`, Room `@Entity/@Dao/@Database` + `UploadQueue`, real (hardware) service wiring, permissions flow, real Start/Stop recording UI.
+**Implemented:** interfaces, fakes, `Elm327Parser` (mode 01 PIDs), `TelemetryEngine`, `TripManager`, `UploadManager` retry, `HttpTelemetryUploader` (GET MVP), single session owner (trip callbacks), per-PID freshness, cancellable polling, settings storage/UI, `Application` composition root, on-device mock-drive harness with live backend upload, foreground-service stub, CI.
+**Not implemented:** real `ObdClient` Bluetooth SPP transport (parser exists, unused by a client), real Android `LocationProvider`, Room `@Entity/@Dao/@Database` + `UploadQueue`, real (hardware) service wiring, permissions flow, real Start/Stop recording UI.
 
 ## 5. Fixes already applied (from two review passes)
 
@@ -127,7 +129,7 @@ Logic:
 - Orphan `res/xml/data_extraction_rules.xml`; global `usesCleartextTraffic`; vector used as launcher icon instead of mipmap; README drift.
 
 ### Test-quality gaps
-- Missing: PID parsing, thrown-4xx retry, `maxRetries=0`, and a controlled-`TestScheduler` test for `throttleLast` cadence.
+- Missing: thrown-4xx retry, `maxRetries=0`, and a controlled-`TestScheduler` test for `throttleLast` cadence.
 - Never combine `throttleLast`/`sample` with `Schedulers.trampoline()` in tests — the sampler spins forever; use `TestScheduler` + `triggerActions()`.
 
 ## 7. Recommended next steps
@@ -139,7 +141,7 @@ Logic:
 | 0 | **Verify backend:** TorqueDash-Next running, user registered (`eml`), `UPLOAD_API_TOKEN` set, manual `curl GET /api/upload` → `200 OK` | No |
 | 1 | `HttpTelemetryUploader` (OkHttp) + MockWebServer contract tests (200/401/429/500; Bearer header; query encoding) | No |
 | 2 | Cheap P1 fixes before wiring: single session owner (`TripManager` → `engine.startSession`), per-PID freshness, `stopPolling` cancellation | No |
-| 3 | `ObdClient` (Bluetooth SPP + ELM327 `ATZ/ATE0/ATL0/ATS0/ATSP0`, `010C/010D/0105/0111`, parse `41 0C A B` = `((A*256)+B)/4`), one batch per cycle | **Yes** |
+| 3 | `ObdClient` Bluetooth SPP transport (ELM327 init + `Elm327Parser` already done; needs `ATZ/ATE0/ATL0/ATS0/ATSP0` and PID polling loop) | **Yes** |
 | 4 | `Application` composition root + real `RecordingService` + permissions + Start/Stop → **first live RPM on dashboard** | Yes |
 | 5 | Room `UploadQueue` (entity + converters + unique `frameId`), offline buffering, flush on reconnect, process-death recovery | No (later) |
 
