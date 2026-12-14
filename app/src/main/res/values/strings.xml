@@ -7,17 +7,51 @@
     <string name="pref_gps_accuracy_threshold">GPS accuracy threshold (m)</string>
 
     <string name="settings_open_mock_drive">Open mock drive (no hardware)</string>
-    <string name="settings_obd_address_hint">OBD adapter MAC (blank = mock data)</string>
+    <string name="settings_obd_address_hint">OBD adapter MAC (required in real mode)</string>
+    <string name="settings_demo_mode">Demo mode — fake OBD data, no hardware</string>
     <string name="settings_start_recording">Start recording</string>
     <string name="settings_stop_recording">Stop recording</string>
     <string name="settings_recording_idle">Not recording</string>
     <string name="settings_recording_running">Recording…</string>
+    <string name="settings_recording_running_demo">Recording (demo)…</string>
+    <string name="settings_recording_unavailable">Recording unavailable</string>
     <string name="settings_permissions_denied">Bluetooth and location permissions are required to record</string>
+    <string name="settings_restart_to_apply">Saved. Stop and Start recording to apply.</string>
+    <string name="settings_engine_unavailable">Recording engine unavailable: %1$s</string>
+
+    <string name="settings_status_obd_demo">OBD: DEMO — fake data</string>
+    <string name="settings_status_obd_configured">OBD: %1$s</string>
+    <string name="settings_status_obd_missing">OBD: not configured</string>
+    <string name="settings_status_backend_configured">Backend: configured</string>
+    <string name="settings_status_backend_missing">Backend: missing %1$s</string>
+    <string name="settings_status_gps_on">GPS: permission granted</string>
+    <string name="settings_status_gps_off">GPS: permission denied</string>
+
+    <string name="settings_missing_config_title">Cannot start real recording</string>
+    <string name="settings_invalid_config_title">Invalid configuration</string>
+    <string name="settings_invalid_obd">OBD adapter MAC is not valid (expected AA:BB:CC:DD:EE:FF)</string>
+    <string name="settings_invalid_backend_url">Backend URL must be a valid http:// or https:// URL</string>
+    <string name="settings_invalid_number">Enter a positive number</string>
+    <string name="settings_missing_obd">OBD adapter MAC</string>
+    <string name="settings_missing_backend_url">Backend URL</string>
+    <string name="settings_missing_token">Upload token</string>
+    <string name="settings_missing_eml">Account email (eml)</string>
+    <string name="settings_start_demo">Start demo mode</string>
+
+    <string name="settings_storage_unavailable">Secure credential storage is unavailable on this device.\n\nSettings and recording are disabled. Try resetting secure storage, clearing app data, or reinstalling. If it still fails, this device is unsupported.\n\nReason: %1$s</string>
+    <string name="settings_reset_secure_storage">Reset secure storage</string>
+    <string name="settings_storage_reset_failed">Reset failed. The device may not support secure storage.</string>
 
     <string name="recording_channel">OBD Bridge Recording</string>
     <string name="recording_starting">Starting…</string>
     <string name="recording_running">Recording OBD trip</string>
+    <string name="recording_demo_prefix">DEMO — %1$s</string>
+    <string name="recording_reconnecting">Connection lost — reconnecting…</string>
     <string name="recording_rpm">Recording — RPM %1$s</string>
+    <string name="recording_trip_ended">Trip ended — press Start to record again</string>
+    <string name="recording_no_data">No data from the OBD adapter — press Start to try again</string>
+    <string name="recording_config_incomplete">Recording stopped — configuration is incomplete</string>
+    <string name="recording_secure_storage_unavailable">Recording unavailable — secure storage or app setup error</string>
     <string name="recording_error">Stopped: %1$s</string>
 
     <string name="mock_title">Mock drive</string>
@@ -38,6 +72,7 @@
     <string name="mock_upload_failed_retryable">failed (retryable)</string>
     <string name="mock_upload_failed">failed</string>
     <string name="mock_upload_not_configured">not configured (set URL, email, token in Settings)</string>
+    <string name="mock_upload_disabled">disabled in release builds</string>
     <string name="mock_none">—</string>
     <string name="mock_no_fix">no fix</string>
     <string name="mock_start">Start</string>

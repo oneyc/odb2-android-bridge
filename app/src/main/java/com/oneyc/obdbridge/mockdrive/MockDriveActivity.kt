@@ -3,11 +3,11 @@ package com.oneyc.obdbridge.mockdrive
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import com.oneyc.obdbridge.R
+import com.oneyc.obdbridge.BuildConfig
 import com.oneyc.obdbridge.databinding.ActivityMockDriveBinding
 import com.oneyc.obdbridge.di.Injection
 import com.oneyc.obdbridge.gps.FakeLocationProvider
 import com.oneyc.obdbridge.obd.FakeObdDataSource
-import com.oneyc.obdbridge.settings.AppSettings
 import com.oneyc.obdbridge.telemetry.TelemetryEngine
 import com.oneyc.obdbridge.telemetry.TelemetryFrame
 import com.oneyc.obdbridge.trip.TripManager
@@ -61,12 +61,20 @@ class MockDriveActivity : AppCompatActivity() {
 
     /** Uploads frames when the backend URL/token/eml are stored; otherwise shows a hint. */
     private fun configureUploader() {
+        // Release builds must never send simulated frames to a real backend.
+        if (!BuildConfig.DEBUG) {
+            binding.uploadValue.text = getString(R.string.mock_upload_disabled)
+            return
+        }
         if (!Injection.isInitialized) {
             binding.uploadValue.text = getString(R.string.mock_upload_not_configured)
             return
         }
         val settings = runCatching { Injection.settings }.getOrNull()
-            ?: AppSettings.init(this)
+        if (settings == null) {
+            binding.uploadValue.text = getString(R.string.mock_upload_not_configured)
+            return
+        }
         uploadConfigured = settings.backendUrl.isNotBlank() &&
             settings.eml.isNotBlank() &&
             settings.uploadToken.isNotBlank()

@@ -7,34 +7,55 @@ import com.oneyc.obdbridge.upload.TelemetryUploader
 
 /**
  * Dependency injection — simple manual DI for now.
- * Replace with Hilt/Koin later if the graph grows.
+ *
+ * OBD/uploader are factories rather than instances so a new recording Start always uses
+ * the current settings (MAC, mode, credentials) without restarting the whole app.
+ *
+ * The container is replaceable so secure-storage recovery can re-run the composition root
+ * without killing the process.
  */
 object Injection {
-    lateinit var settings: AppSettings
-        private set
 
-    lateinit var obdDataSource: ObdDataSource
-        private set
+    data class Container(
+        val settings: AppSettings,
+        val frameDao: FrameDao,
+        val obdSourceFactory: () -> ObdDataSource,
+        val uploaderFactory: () -> TelemetryUploader
+    )
 
-    lateinit var uploader: TelemetryUploader
-        private set
+    @Volatile
+    private var container: Container? = null
 
-    lateinit var frameDao: FrameDao
-        private set
-
-    /** False when [init] failed (e.g. keystore error); callers can fall back to defaults. */
     val isInitialized: Boolean
-        get() = ::obdDataSource.isInitialized
+        get() = container != null
+
+    val settings: AppSettings
+        get() = requireNotNull(container) { "Injection is not initialized" }.settings
+
+    val frameDao: FrameDao
+        get() = requireNotNull(container) { "Injection is not initialized" }.frameDao
+
+    val obdSourceFactory: () -> ObdDataSource
+        get() = requireNotNull(container) { "Injection is not initialized" }.obdSourceFactory
+
+    val uploaderFactory: () -> TelemetryUploader
+        get() = requireNotNull(container) { "Injection is not initialized" }.uploaderFactory
 
     fun init(
         settings: AppSettings,
-        obdDataSource: ObdDataSource,
-        uploader: TelemetryUploader,
-        frameDao: FrameDao
+        frameDao: FrameDao,
+        obdSourceFactory: () -> ObdDataSource,
+        uploaderFactory: () -> TelemetryUploader
     ) {
-        this.settings = settings
-        this.obdDataSource = obdDataSource
-        this.uploader = uploader
-        this.frameDao = frameDao
+        install(Container(settings, frameDao, obdSourceFactory, uploaderFactory))
+    }
+
+    /** Atomically replace the whole graph (used by bootstrap/reset). */
+    fun install(newContainer: Container) {
+        container = newContainer
+    }
+
+    fun reset() {
+        container = null
     }
 }

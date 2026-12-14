@@ -150,7 +150,8 @@ class Elm327ObdClientTest {
         val engine = TelemetryEngine(client, FakeLocationProvider(clock), clock)
         engine.startSession(UUID.randomUUID())
 
-        val frame = engine.startPolling(pollingIntervalMs = 1)
+        val frame = engine.startPolling(pollingIntervalMs = 50)
+            .filter { frame -> frame.rpm != null && frame.speedKph != null }
             .timeout(5, TimeUnit.SECONDS)
             .blockingFirst()
 

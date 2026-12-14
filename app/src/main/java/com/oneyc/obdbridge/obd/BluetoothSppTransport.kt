@@ -11,6 +11,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Bluetooth Classic (SPP/RFCOMM) transport for an ELM327 adapter such as the vLinker MC+.
@@ -25,9 +26,21 @@ class BluetoothSppTransport(
     private val sppUuid: UUID = SPP_UUID
 ) : Elm327Transport {
 
+    @Volatile
     private var socket: BluetoothSocket? = null
+
+    @Volatile
     private var input: InputStream? = null
+
+    @Volatile
     private var output: OutputStream? = null
+
+    /**
+     * Incremented by [disconnect]. A blocking [connect] captures this before it starts and
+     * aborts if it changed, so a disconnect that happened before the socket was published
+     * still wins the race.
+     */
+    private val generation = AtomicInteger(0)
 
     override val isConnected: Boolean
         get() = socket?.isConnected == true
@@ -38,14 +51,33 @@ class BluetoothSppTransport(
         val device = adapter.getRemoteDevice(deviceAddress)
         runCatching { adapter.cancelDiscovery() }
 
+        val generationAtStart = generation.get()
         val newSocket = device.createRfcommSocketToServiceRecord(sppUuid)
-        newSocket.connect()
+
+        // Publish the socket *before* the blocking connect() so a concurrent
+        // disconnect()/shutdown can close it and unblock this call. Without this, a Stop
+        // during a reconnect leaves an orphaned RFCOMM link that the next Start cannot use.
         socket = newSocket
-        input = newSocket.inputStream
-        output = newSocket.outputStream
+        try {
+            newSocket.connect()
+            if (generation.get() != generationAtStart || socket !== newSocket) {
+                throw IOException("Bluetooth connect was cancelled")
+            }
+            input = newSocket.inputStream
+            output = newSocket.outputStream
+        } catch (error: Throwable) {
+            runCatching { newSocket.close() }
+            if (socket === newSocket) {
+                socket = null
+                input = null
+                output = null
+            }
+            throw error
+        }
     }
 
     override fun disconnect() {
+        generation.incrementAndGet()
         runCatching { socket?.close() }
         socket = null
         input = null

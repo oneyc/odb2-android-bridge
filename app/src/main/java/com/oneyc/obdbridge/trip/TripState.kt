@@ -29,3 +29,23 @@ enum class TripEventType {
     MIN_TRIP_MET,
     TRIP_ENDED
 }
+
+/** Persistable phase of the trip state machine. */
+enum class TripPhase {
+    IDLE,
+    ACTIVE,
+    DEBOUNCING
+}
+
+/**
+ * Immutable view of the trip state, used to persist it across process death.
+ *
+ * [disconnectAtUtcMs] is only meaningful while [phase] is [TripPhase.DEBOUNCING].
+ */
+data class TripSnapshot(
+    val phase: TripPhase,
+    val sessionId: UUID?,
+    val startedAtUtcMs: Long,
+    val disconnectAtUtcMs: Long,
+    val minTripMet: Boolean
+)

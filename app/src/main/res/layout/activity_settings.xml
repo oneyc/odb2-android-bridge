@@ -17,6 +17,37 @@
             android:text="@string/settings_title"
             android:textAppearance="?attr/textAppearanceHeadlineSmall" />
 
+        <TextView
+            android:id="@+id/storageError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:textColor="?attr/colorError"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/resetSecureStorageButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/settings_reset_secure_storage"
+            android:visibility="gone" />
+
+        <CheckBox
+            android:id="@+id/demoModeSwitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/settings_demo_mode" />
+
+        <TextView
+            android:id="@+id/configStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textAppearance="?attr/textAppearanceBodySmall" />
+
         <EditText
             android:id="@+id/backendUrl"
             android:layout_width="match_parent"
